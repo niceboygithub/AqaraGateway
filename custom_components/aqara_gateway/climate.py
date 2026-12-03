@@ -83,7 +83,7 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
         return PRECISION_WHOLE
 
     @property
-    def temperature_unit(self):
+    def native_temperature_unit(self):
         """ return temperature uint """
         return UnitOfTemperature.CELSIUS
 
@@ -98,12 +98,12 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
         return [HVACMode.OFF, HVACMode.COOL, HVACMode.HEAT]
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         """ return current temperature """
         return self._current_temp
 
     @property
-    def target_temperature(self):
+    def natvie_target_temperature(self):
         """ return target temperature """
         return self._target_temp
 
@@ -244,7 +244,7 @@ class AqaraVRFClimate(GatewayGenericDevice, ClimateEntity):
             ClimateEntityFeature.TARGET_TEMPERATURE |
             ClimateEntityFeature.FAN_MODE
         )
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_target_temperature_step = 0.5
         self._attr_max_temp = 35
         self._attr_min_temp = 16
@@ -491,7 +491,7 @@ class AqaraTowelWarmer(GatewayGenericDevice, ClimateEntity, RestoreEntity):
     _attr_precision: float = PRECISION_WHOLE
     _attr_supported_features: ClimateEntityFeature = ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.TURN_OFF | ClimateEntityFeature.TURN_ON
     _attr_target_temperature_step: float = 1
-    _attr_temperature_unit: str = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit: str = UnitOfTemperature.CELSIUS
 
     _enable_turn_on_off_backwards_compatibility = False
 
