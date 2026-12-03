@@ -259,13 +259,14 @@ class GatewayGenericDevice(Entity):
                 'serial_number': device.get('serial_number', "")
             }
         if type_ == 'zigbee':
+            model_version = device.get('model_ver', "")
             return {
                 'connections': {(type_, device.get('mac', ""))},
                 'identifiers': {(DOMAIN, device.get('mac', ""))},
                 'manufacturer': device.get('device_manufacturer', ""),
                 'model': device.get('device_model', ""),
                 'name': device.get('device_name', ""),
-                'sw_version': device.get('model_ver', ""),
+                'sw_version': str(model_version) if model_version is not None else None,
                 'via_device': (DOMAIN, self.gateway.device['mac'])
             }
         # ble and mesh
