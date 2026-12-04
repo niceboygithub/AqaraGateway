@@ -1,7 +1,7 @@
 """Support for Aqara event entities."""
 
 from homeassistant.components.event import (
-    ATTR_MULTI_PRESS_COUNT,
+    ATTR_PRESS_COUNT ,
     ButtonEventType,
     EventDeviceClass,
     EventEntity,
@@ -13,7 +13,7 @@ from .core.gateway import Gateway
 
 BUTTON_EVENT_TYPES = [
     ButtonEventType.PRESS_END,
-    ButtonEventType.MULTI_PRESS_END,
+    ButtonEventType.MULTI_PRESS,
     ButtonEventType.LONG_PRESS_START,
     ButtonEventType.LONG_PRESS_END,
     'slide_up',
@@ -22,16 +22,16 @@ BUTTON_EVENT_TYPES = [
 
 BUTTON_EVENTS = {
     1: ButtonEventType.PRESS_END,
-    2: ButtonEventType.MULTI_PRESS_END,
-    3: ButtonEventType.MULTI_PRESS_END,
-    4: ButtonEventType.MULTI_PRESS_END,
+    2: ButtonEventType.MULTI_PRESS,
+    3: ButtonEventType.MULTI_PRESS,
+    4: ButtonEventType.MULTI_PRESS,
     16: ButtonEventType.LONG_PRESS_START,
     17: ButtonEventType.LONG_PRESS_END,
 }
 
 SLIDER_BUTTON_EVENTS = {
     1: ButtonEventType.PRESS_END,
-    2: ButtonEventType.MULTI_PRESS_END,
+    2: ButtonEventType.MULTI_PRESS,
     3: ButtonEventType.LONG_PRESS_END,
     4: 'slide_up',
     5: 'slide_down',
@@ -123,7 +123,7 @@ class GatewayButtonEvent(GatewayGenericDevice, EventEntity):
         event_data = {
             'raw_value': raw_value,
         }
-        if event == ButtonEventType.MULTI_PRESS_END:
-            event_data[ATTR_MULTI_PRESS_COUNT] = raw_value
+        if event == ButtonEventType.MULTI_PRESS:
+            event_data[ATTR_PRESS_COUNT ] = raw_value
 
         return event, event_data
