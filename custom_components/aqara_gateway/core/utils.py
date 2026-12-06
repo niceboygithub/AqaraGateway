@@ -1170,6 +1170,16 @@ DEVICES_AIOT = [{
         [None, None, 'switch', 'binary_sensor'],
     ]
 }, {
+    'lumi.switch.agl009': ["Aqara", "Single Wall Switch H2 EU", "WS-K07E"],
+    'params': [
+        ['0.12.85', 'load_power', 'power', 'sensor'],
+        ['0.13.85', None, 'consumption', 'sensor'],
+        ['4.1.85', 'channel_0', 'channel 1', 'switch'],
+        ['4.4.85', 'channel_0_lock', 'channel 1 Lock', 'switch'],
+        ['13.21.85', None, 'button_1', None],
+        [None, None, 'switch', 'binary_sensor'],
+    ]
+}, {
     'lumi.switch.agl004': ["Aqara", "Single Wall Switch H2 US", "WS-K02E"],
     'params': [
         ['0.12.85', 'load_power', 'power', 'sensor'],
