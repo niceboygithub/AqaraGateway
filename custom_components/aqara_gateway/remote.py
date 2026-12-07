@@ -39,6 +39,7 @@ class GatewayRemote(GatewayGenericDevice, ToggleEntity):
         attr,
     ):
         """Initialize the Gateway Remote."""
+        device["domain"] = "remote"
         super().__init__(gateway, device, attr)
         self.hass = hass
         self.async_refresh_toggle = None

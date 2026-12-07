@@ -131,6 +131,7 @@ class GatewaySensor(GatewayGenericDevice, SensorEntity):
         elif attr in UNITS:
             self._attr_state_class = 'measurement'
 
+        device["domain"] = "sensor"
         super().__init__(gateway, device, attr)
 
     @property

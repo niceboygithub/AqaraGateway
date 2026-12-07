@@ -75,6 +75,7 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
         self._state = None
         self._target_temp = 0
         self._model = device['model']
+        device["domain"] = "climate"
         super().__init__(gateway, device, attr)
 
     @property

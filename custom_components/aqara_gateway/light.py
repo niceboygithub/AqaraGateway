@@ -71,6 +71,7 @@ class GatewayLight(GatewayGenericDevice, LightEntity):
         attr,
     ):
         """Initialize the Xiaomi/Aqara Light."""
+        device["domain"] = "light"
         super().__init__(gateway, device, attr)
         self._chip_temperature = None
         self._fw_ver = None

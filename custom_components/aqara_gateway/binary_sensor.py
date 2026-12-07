@@ -92,6 +92,11 @@ class GatewayBinarySensor(GatewayGenericDevice, BinarySensorEntity):
     _should_poll = False
     is_metric = False
 
+    def __init__(self, gateway, device, atrr):
+        """Initialize the GatewayButton."""
+        device["domain"] = "binary_sensor"
+        super().__init__(gateway, device, atrr)
+
     @property
     def should_poll(self):
         """Return True if entity has to be polled for state."""

@@ -40,6 +40,7 @@ ENTITY_DESCRIPTIONS: dict[str, NumberEntityDescription] = {
 
 class GatewayNumber(GatewayGenericDevice, RestoreNumber):
     def __init__(self, gateway: Gateway, device: dict, attr: str):
+        device["domain"] = "number"
         super().__init__(gateway, device, attr)
         self._attr = attr
         self.entity_description = ENTITY_DESCRIPTIONS.get(attr)

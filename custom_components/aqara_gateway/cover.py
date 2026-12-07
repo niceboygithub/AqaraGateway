@@ -90,6 +90,8 @@ class XiaomiGenericCover(GatewayGenericDevice, CoverEntity, RestoreEntity):
         self._working_time = None
         if device['model'] in DEVICES_WITH_BATTERY:
             self._battery = None
+
+        device["domain"] = "cover"
         super().__init__(gateway, device, atrr)
 
     async def async_added_to_hass(self):
