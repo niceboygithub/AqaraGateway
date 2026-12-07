@@ -25,6 +25,11 @@ async def async_unload_entry(hass, entry):
 class GatewayButton(GatewayGenericDevice, ButtonEntity):
     """Representation of an Aqara button entity."""
 
+    def __init__(self, gateway, device, atrr):
+        """Initialize the GatewayButton."""
+        device["domain"] = "button"
+        super().__init__(gateway, device, atrr)
+
     @property
     def icon(self):
         """Return icon."""

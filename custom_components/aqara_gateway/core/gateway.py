@@ -392,7 +392,7 @@ class Gateway:
                 'manufacturer': value['manufacturer'],
                 'channel': value['channel'],
                 'cloudLink': value['cloudLink'],
-                'debugStatus': value['debugStatus'],
+                'debugStatus': value.get('debugStatus', 0),
                 'type': 'gateway',
             }]
 

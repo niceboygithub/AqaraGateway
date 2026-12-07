@@ -44,6 +44,7 @@ class GatewaySelect(GatewayGenericDevice, SelectEntity, RestoreEntity):
         self._attr_options = []
         self._attr_state = None
         self._map = {}
+        device["domain"] = "select"
         super().__init__(gateway, device, attr)
 
     @callback

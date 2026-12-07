@@ -1,15 +1,23 @@
 """Support for Aqara event entities."""
 
 from homeassistant.components.event import (
-    ATTR_PRESS_COUNT ,
     ButtonEventType,
     EventDeviceClass,
     EventEntity,
 )
 from homeassistant.core import callback
+from homeassistant.const import (
+    MAJOR_VERSION,
+    MINOR_VERSION
+)
 
 from . import DOMAIN, GatewayGenericDevice
 from .core.gateway import Gateway
+
+if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12):
+    from homeassistant.components.event import ATTR_PRESS_COUNT
+else:
+    from homeassistant.components.event import ATTR_MULTI_PRESS_COUNT as ATTR_PRESS_COUNT
 
 BUTTON_EVENT_TYPES = [
     ButtonEventType.PRESS_END,

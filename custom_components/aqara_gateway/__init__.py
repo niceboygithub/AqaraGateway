@@ -199,12 +199,13 @@ class GatewayGenericDevice(Entity):
         self._attrs = {}
         self._state = None
 
-        self._unique_id = f"{self.device['mac']}_{self._attr}"
+        self._unique_id = f"{self.device['mac']}_{self._attr}".replace(
+                            ' ', '_').replace(':', '').lower()
         self._name = (self.device['device_name'] + ' ' +
                         self._attr.replace('_', ' ').title())
 
+        domain = self.device.get("domain", DOMAIN)
         self.entity_id = f"{DOMAIN}.{self._unique_id}"
-        self.entity_id = self.entity_id.replace(' ', '_').replace(':', '').lower()
 
     def debug(self, message: str):
         """ debug function """

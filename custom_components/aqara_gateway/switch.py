@@ -56,6 +56,7 @@ class GatewaySwitch(GatewayGenericDevice, SwitchEntity, RestoreEntity):
         self._voltage = None
         self._model = device['model']
         self.feature = feature
+        device["domain"] = "switch"
         super().__init__(gateway, device, attr)
 
     async def async_added_to_hass(self):

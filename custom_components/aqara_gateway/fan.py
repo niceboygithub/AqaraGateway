@@ -71,6 +71,7 @@ class GatewayFan(GatewayGenericDevice, FanEntity, RestoreEntity):
         self._direction = None
         self._last_on_speed = None
         self._oscillating = None
+        device["domain"] = "fan"
         super().__init__(gateway, device, attr)
 
     async def async_added_to_hass(self) -> None:
