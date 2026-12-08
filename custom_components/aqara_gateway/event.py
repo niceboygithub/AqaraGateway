@@ -21,30 +21,43 @@ else:
 
 BUTTON_EVENT_TYPES = [
     ButtonEventType.PRESS_END,
-    ButtonEventType.MULTI_PRESS,
     ButtonEventType.LONG_PRESS_START,
     ButtonEventType.LONG_PRESS_END,
     'slide_up',
     'slide_down',
 ]
 
+if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12):
+    BUTTON_EVENT_TYPES.append(ButtonEventType.MULTI_PRESS)
+else:
+    BUTTON_EVENT_TYPES.append(ButtonEventType.MULTI_PRESS_END)
+
 BUTTON_EVENTS = {
     1: ButtonEventType.PRESS_END,
-    2: ButtonEventType.MULTI_PRESS,
-    3: ButtonEventType.MULTI_PRESS,
-    4: ButtonEventType.MULTI_PRESS,
     16: ButtonEventType.LONG_PRESS_START,
     17: ButtonEventType.LONG_PRESS_END,
 }
 
+if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12):
+    BUTTON_EVENTS[2] = ButtonEventType.MULTI_PRESS
+    BUTTON_EVENTS[3] = ButtonEventType.MULTI_PRESS
+    BUTTON_EVENTS[4] = ButtonEventType.MULTI_PRESS
+else:
+    BUTTON_EVENTS[2] = ButtonEventType.MULTI_PRESS_END
+    BUTTON_EVENTS[3] = ButtonEventType.MULTI_PRESS_END
+    BUTTON_EVENTS[4] = ButtonEventType.MULTI_PRESS_END
+
 SLIDER_BUTTON_EVENTS = {
     1: ButtonEventType.PRESS_END,
-    2: ButtonEventType.MULTI_PRESS,
     3: ButtonEventType.LONG_PRESS_END,
     4: 'slide_up',
     5: 'slide_down',
 }
 
+if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12):
+    SLIDER_BUTTON_EVENTS[2] = ButtonEventType.MULTI_PRESS
+else:
+    SLIDER_BUTTON_EVENTS[2] = ButtonEventType.MULTI_PRESS_END
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Set up Aqara event entities."""
@@ -131,7 +144,11 @@ class GatewayButtonEvent(GatewayGenericDevice, EventEntity):
         event_data = {
             'raw_value': raw_value,
         }
-        if event == ButtonEventType.MULTI_PRESS:
-            event_data[ATTR_PRESS_COUNT ] = raw_value
+        if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12):
+            if event == ButtonEventType.MULTI_PRESS:
+                event_data[ATTR_PRESS_COUNT ] = raw_value
+        else:
+            if event == ButtonEventType.MULTI_PRESS_END:
+                event_data[ATTR_PRESS_COUNT ] = raw_value
 
         return event, event_data
