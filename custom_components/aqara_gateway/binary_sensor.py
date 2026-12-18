@@ -10,6 +10,7 @@ try:
     from homeassistant.core_config import DATA_CUSTOMIZE
 except:
     from homeassistant.config import DATA_CUSTOMIZE
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util.dt import now
 from homeassistant.const import (
@@ -53,6 +54,18 @@ DEVICE_CLASS = {
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """ Perform the setup for Xiaomi/Aqara devices. """
+    # Before 0.3.7, spaces were replaced only in entity_id, not unique_id.
+    # Prefer the original registration if both exist, but keep a replacement
+    # that the user has already renamed after removing the original.
+    lock_attrs = ('auto locking', 'lock by handle', 'away mode')
+    registered_ids = {
+        entry.unique_id
+        for entry in er.async_entries_for_config_entry(
+            er.async_get(hass), config_entry.entry_id
+        )
+        if entry.platform == DOMAIN and entry.entity_id.startswith('binary_sensor.')
+    }
+
     def setup(gateway: Gateway, device: dict, attr: str):
         if attr == 'action':
             async_add_entities([GatewayAction(gateway, device, attr)])
@@ -70,8 +83,13 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
             async_add_entities([GatewaWaterLeakSensor(gateway, device, attr)])
         elif attr == 'door_state':  # door state
             async_add_entities([GatewayLockDoorState(gateway, device, attr)])
-        elif attr in ['auto locking', 'lock by handle']:  # lock state
-            async_add_entities([GatewayLockLockState(gateway, device, attr)])
+        elif attr in lock_attrs:
+            cls = GatewayBinarySensor if attr == 'away mode' else GatewayLockLockState
+            entity = cls(gateway, device, attr)
+            legacy_id = f"{device['mac']}_{attr}"
+            if legacy_id in registered_ids:
+                entity._unique_id = legacy_id
+            async_add_entities([entity])
         elif attr == 'latch_state':  # latch state
             async_add_entities([GatewayLockLatchState(gateway, device, attr)])
         else:
