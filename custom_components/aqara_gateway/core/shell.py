@@ -345,7 +345,12 @@ class TelnetShellM2POE(TelnetShell):
         if self._password:
             self.read_until(b"Password: ", timeout=3)
             self.write(self._password.encode() + b"\n")
-
-        self.read_until(b"/ # ", timeout=10)
+            self.read_until(b"/ # ", timeout=10)
+        else:
+            # An empty password may still be prompted for and needs a newline
+            index, _, _ = self.expect([b"Password: ", b"/ # "], timeout=10)
+            if index == 0:
+                self.write(b"\n")
+                self.read_until(b"/ # ", timeout=10)
         self.run_command("stty -echo")
         self.read_until(self._suffix.encode(), timeout=10)
