@@ -36,6 +36,15 @@ ATTR_COLOR_TEMP = "color_temp"
 ATTR_LUMI_XY = "xy_color"
 ATTR_LUMI_COLOR_MODE = "lumi_color_mode"  # 14.165.85, 2 = xy colour
 
+
+def _brightness_to_percent(brightness: int) -> int:
+    """Convert a Home Assistant brightness (0-255) to the gateway's 0-100."""
+    if brightness <= 0:
+        return 0
+    # the lowest levels must not round down to 0, which is off
+    return max(1, round(brightness / 255.0 * 100.0))
+
+
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Perform the setup for Xiaomi/Aqara devices."""
     def setup(gateway: Gateway, device: dict, attr: str):
@@ -199,8 +208,9 @@ class GatewayLight(GatewayGenericDevice, LightEntity):
         payload = {}
 
         if ATTR_BRIGHTNESS in kwargs:
-            self._attr_brightness = int(kwargs[ATTR_BRIGHTNESS] / 255.0 * 100.0)
-            payload[self._brightness_key] = self._attr_brightness
+            self._attr_brightness = int(kwargs[ATTR_BRIGHTNESS])
+            payload[self._brightness_key] = _brightness_to_percent(
+                self._attr_brightness)
 
         if ATTR_COLOR_TEMP_KELVIN in kwargs:
             self._attr_color_temp_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
@@ -226,8 +236,8 @@ class GatewayLight(GatewayGenericDevice, LightEntity):
             if self._attr_hs_color:
                 payload[ATTR_HS_COLOR] = color_util.color_temperature_kelvin_to_mired(self._attr_color_temp_kelvin)
                 rgb = color_util.color_hs_to_RGB(*self._attr_hs_color)
-                rgba = (self._attr_brightness,) + rgb
                 if isinstance(self._attr_brightness, int):
+                    rgba = (_brightness_to_percent(self._attr_brightness),) + rgb
                     rgbhex = binascii.hexlify(
                         struct.pack("BBBB", *rgba)).decode("ASCII")
                     rgbhex = int(rgbhex, 16)
