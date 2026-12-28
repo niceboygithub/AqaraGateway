@@ -135,6 +135,9 @@ class TelnetShell(Telnet):
         try:
             command = "cat {} | base64".format(filename) if as_base64 \
                 else "cat {}".format(filename)
+            # A file without a final newline would leave the prompt adjacent to
+            # its contents, so run_command could not match its CRLF + prompt.
+            command += "; printf '\\n'"
             raw = self.run_command(command)
 
             if not raw:
