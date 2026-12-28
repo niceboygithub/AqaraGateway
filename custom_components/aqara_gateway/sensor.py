@@ -7,8 +7,11 @@ from homeassistant.const import (
     ATTR_VOLTAGE,
     EntityCategory,
     STATE_PROBLEM,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
 )
 from homeassistant.components.sensor import SensorEntity
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import DOMAIN, GatewayGenericDevice
 from .core.gateway import Gateway
@@ -104,7 +107,7 @@ async def async_unload_entry(hass, entry):
     return True
 
 
-class GatewaySensor(GatewayGenericDevice, SensorEntity):
+class GatewaySensor(GatewayGenericDevice, SensorEntity, RestoreEntity):
     """ Xiaomi/Aqara Sensors """
 
     def __init__(
@@ -133,6 +136,43 @@ class GatewaySensor(GatewayGenericDevice, SensorEntity):
 
         device["domain"] = "sensor"
         super().__init__(gateway, device, attr)
+
+    @staticmethod
+    def _parse_restored_value(raw_state: str, is_numeric: bool):
+        """Convert restored string state to int/float when numeric."""
+        if not is_numeric:
+            return raw_state
+        try:
+            num = float(raw_state)
+        except (TypeError, ValueError):
+            return None
+        return int(num) if num.is_integer() and "." not in raw_state else num
+
+    async def async_added_to_hass(self):
+        """Restore last known sensor state across HA restarts."""
+        await RestoreEntity.async_added_to_hass(self)
+        if (
+            self._state is None
+            and (last_state := await self.async_get_last_state()) is not None
+            and last_state.state not in (None, '', STATE_UNKNOWN, STATE_UNAVAILABLE)
+        ):
+            is_numeric = self._attr in UNITS or self._attr == 'consumption'
+            restored = self._parse_restored_value(last_state.state, is_numeric)
+            if restored is not None:
+                self._state = restored
+            if self.with_attr and last_state.attributes:
+                self._battery = last_state.attributes.get(ATTR_BATTERY_LEVEL, self._battery)
+                self._lqi = last_state.attributes.get(ATTR_LQI, self._lqi)
+                self._voltage = last_state.attributes.get(ATTR_VOLTAGE, self._voltage)
+                self._chip_temperature = last_state.attributes.get(
+                    ATTR_CHIP_TEMPERATURE, self._chip_temperature
+                )
+        await super().async_added_to_hass()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister from RestoreEntity and gateway updates."""
+        await RestoreEntity.async_will_remove_from_hass(self)
+        await super().async_will_remove_from_hass()
 
     @property
     def state(self):
