@@ -1067,6 +1067,18 @@ DEVICES = [{
         ['14.49.85', None, 'tilt_motor', None],  # 0:left 1:right 2:stop
     ]
 }, {
+    'lumi.curtain.acn018': ["Aqara", "Curtain Motor C200", "AM060"],
+    'params': [
+        ['0.1.85', None, 'working_time', None],
+        ['1.1.85', 'curtain_level', 'position', None],
+        ['4.1.85', None, 'motor_stroke', None],
+        ['4.2.85', None, 'polarity', None],
+        ['4.3.85', None, 'manual_enable', 'switch'],
+        ['13.4.85', 'run_state', 'run_state', None],
+        ['14.2.85', None, 'motor', 'cover'],
+        ['14.35.85', None, 'speed', None],
+    ]
+}, {
     'aqara.tow_w.acn001': ["Aqara", "Towel Warmer H1", "ZNMJJ02LM"],
     'params': [
         ['0.1.85', None, 'current_temperature', None],
