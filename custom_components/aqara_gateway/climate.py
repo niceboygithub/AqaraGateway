@@ -56,12 +56,26 @@ async def async_unload_entry(hass, entry):
     return True
 
 
+_CLIMATE_MODE_MAP = {
+    0: HVACMode.HEAT,
+    1: HVACMode.COOL,
+    2: HVACMode.HEAT,   # Floor heating / secondary heat mode on S2 (hw=49)
+    15: HVACMode.OFF,
+}
+
+_THERMOSTAT_S2_MODELS = {
+    'lumi.airrtc.tcpecn02',
+}
+
+
 # =============================================================================
-# Original generic climate (ac_state byte-packing) — DO NOT MODIFY
+# Original generic climate (ac_state byte-packing)
 # =============================================================================
 class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
     # pylint: disable=too-many-instance-attributes
     """Initialize the AqaraGenericClimate."""
+
+    _enable_turn_on_off_backwards_compatibility = False
 
     def __init__(self, gateway, device, attr):
         """Initialize the AqaraGenericClimate."""
@@ -73,10 +87,28 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
         self._swing_mode = None
         self._is_on = None
         self._state = None
-        self._target_temp = 0
+        self._target_temp = None
         self._model = device['model']
+        self._heat_mode_byte = AC_STATE_HVAC[HVACMode.HEAT]
+        self._off_mode_byte = AC_STATE_HVAC[HVACMode.OFF]
+        if self._model in _THERMOSTAT_S2_MODELS:
+            self._attr_min_temp = 17
+            self._attr_max_temp = 30
+            self._attr_target_temperature_step = 1
         device["domain"] = "climate"
         super().__init__(gateway, device, attr)
+
+    def _normalize_temp(self, value, is_target: bool = False):
+        """Normalize raw temperature reported by the device to degrees Celsius."""
+        if value is None:
+            return None
+        if 'aqara.airrtc' in self._model:
+            return value / 100
+        if is_target and value >= 255:
+            return None
+        if abs(value) > 100:
+            return value / 100
+        return value
 
     @property
     def precision(self) -> float:
@@ -85,13 +117,15 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
 
     @property
     def native_temperature_unit(self):
-        """ return temperature uint """
+        """ return temperature unit """
         return UnitOfTemperature.CELSIUS
 
     @property
     def hvac_mode(self) -> str:
         """ return hvac mode """
-        return self._hvac_mode if self._is_on else HVACMode.OFF
+        if not self._is_on:
+            return HVACMode.OFF
+        return self._hvac_mode or HVACMode.OFF
 
     @property
     def hvac_modes(self):
@@ -99,12 +133,36 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
         return [HVACMode.OFF, HVACMode.COOL, HVACMode.HEAT]
 
     @property
+    def hvac_action(self):
+        """ return current running hvac operation """
+        mode = self.hvac_mode
+        if mode == HVACMode.OFF:
+            return HVACAction.OFF
+        if mode == HVACMode.HEAT:
+            if (
+                self._current_temp is not None
+                and self._target_temp is not None
+                and self._target_temp <= self._current_temp
+            ):
+                return HVACAction.IDLE
+            return HVACAction.HEATING
+        if mode == HVACMode.COOL:
+            if (
+                self._current_temp is not None
+                and self._target_temp is not None
+                and self._target_temp >= self._current_temp
+            ):
+                return HVACAction.IDLE
+            return HVACAction.COOLING
+        return None
+
+    @property
     def native_current_temperature(self):
         """ return current temperature """
         return self._current_temp
 
     @property
-    def natvie_target_temperature(self):
+    def native_target_temperature(self):
         """ return target temperature """
         return self._target_temp
 
@@ -121,73 +179,111 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
     @property
     def supported_features(self):
         """ return supported features """
-        return ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.FAN_MODE
+        features = ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.FAN_MODE
+        if hasattr(ClimateEntityFeature, "TURN_ON"):
+            features |= ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
+        return features
 
     def update(self, data: dict = None):
         # pylint: disable=broad-except
         """ update climate """
+        if not data:
+            return
         try:
-            if 'power' in data:  # 0 - off, 1 - on
-                self._is_on = data['power']
-
-                # with power off all data come with empty values
-                # https://github.com/AlexxIT/XiaomiGateway3/issues/101#issuecomment-747305596
-                if self._is_on:
-                    if 'mode' in data:
-                        self._hvac_mode = HVAC_MODES[data['mode']]
-                    if 'fan_mode' in data:
-                        self._fan_mode = FAN_MODES[data['fan_mode']]
-                    if 'current_temperature' in data:
-                        self._current_temp = data['current_temperature'] / 100
-                    if 'target_temperature' in data:
-                        self._target_temp = data['target_temperature'] / 100
-
-                else:
-                    self._fan_mode = None
-                    self._hvac_mode = None
-                    self._target_temp = 0
-                    if 'fan_mode' in data:
-                        self._fan_mode = FAN_MODES[data['fan_mode']]
-
-            if 'current_temperature' in data:
-                self._current_temp = data['current_temperature'] / 100
-            if 'target_temperature' in data:
-                self._target_temp = data['target_temperature'] / 100
-
             if self._attr in data:
                 self._state = bytearray(
                     int(data[self._attr]).to_bytes(4, 'big')
                 )
+                byte0 = self._state[0]
+                mode_nibble = byte0 & 0x0F
+                if mode_nibble == 0x02:
+                    self._heat_mode_byte = 0x12
+                    self._off_mode_byte = 0x02
 
-                # only first time when retain from gateway
-                if isinstance(data[self._attr], str):
-                    self._hvac_mode = next(
-                        k for k, v in AC_STATE_HVAC.items()
-                        if v == self._state[0]
+                if 'power' not in data:
+                    self._is_on = 1 if (byte0 & 0x10) else 0
+
+                if 'mode' not in data:
+                    if byte0 & 0x10:
+                        if mode_nibble in (0x00, 0x02):
+                            self._hvac_mode = HVACMode.HEAT
+                        elif mode_nibble == 0x01:
+                            self._hvac_mode = HVACMode.COOL
+                    elif byte0 == AC_STATE_HVAC[HVACMode.OFF]:
+                        self._hvac_mode = HVACMode.OFF
+
+                if 'fan_mode' not in data:
+                    fan_map = (
+                        AC_STATE_FAN2
+                        if 'aqara.airrtc' in self._model
+                        else AC_STATE_FAN
                     )
-                    if 'aqara.airrtc' in self._model:
-                        self._fan_mode = next(
-                            k for k, v in AC_STATE_FAN2.items()
-                            if v == self._state[1]
-                        )
-                    else:
-                        self._fan_mode = next(
-                            k for k, v in AC_STATE_FAN.items()
-                            if v == self._state[1]
-                        )
+                    fan = next(
+                        (k for k, v in fan_map.items() if v == self._state[1]),
+                        None,
+                    )
+                    if fan is not None:
+                        self._fan_mode = fan
+
+                if (
+                    'target_temperature' not in data
+                    and 0 < self._state[2] < 255
+                ):
                     self._target_temp = self._state[2]
+
+            if 'power' in data:  # 0 - off, 1 - on
+                self._is_on = data['power']
+                if not self._is_on:
+                    self._hvac_mode = HVACMode.OFF
+
+            if 'mode' in data:
+                raw_mode = data['mode']
+                if raw_mode == 2:
+                    self._heat_mode_byte = 0x12
+                    self._off_mode_byte = 0x02
+                mapped_mode = _CLIMATE_MODE_MAP.get(raw_mode)
+                if mapped_mode is not None:
+                    self._hvac_mode = mapped_mode
+
+            if 'fan_mode' in data:
+                raw_fan = data['fan_mode']
+                if isinstance(raw_fan, int) and 0 <= raw_fan < len(FAN_MODES):
+                    self._fan_mode = FAN_MODES[raw_fan]
+
+            if 'current_temperature' in data:
+                temp = self._normalize_temp(data['current_temperature'])
+                if temp is not None:
+                    self._current_temp = temp
+
+            if 'target_temperature' in data:
+                temp = self._normalize_temp(
+                    data['target_temperature'], is_target=True
+                )
+                if temp is not None:
+                    self._target_temp = temp
 
         except Exception:
             _LOGGER.exception("Can't read climate data: %s", data)
 
         self.schedule_update_ha_state()
 
+    def _mode_to_ac_byte(self, hvac_mode: str) -> int:
+        """Map an HA HVACMode to the hardware ac_state byte 0."""
+        if hvac_mode == HVACMode.HEAT:
+            return self._heat_mode_byte
+        if hvac_mode == HVACMode.OFF:
+            return self._off_mode_byte
+        return AC_STATE_HVAC[hvac_mode]
+
     def set_temperature(self, **kwargs) -> None:
         """ set temperature """
-        if not self._state or kwargs[ATTR_TEMPERATURE] == 0:
+        temp = kwargs.get(ATTR_TEMPERATURE)
+        if not self._state or not temp:
             self.debug(f"Can't set climate temperature: {self._state}")
             return
-        self._state[2] = int(kwargs[ATTR_TEMPERATURE])
+        if 'hvac_mode' in kwargs and kwargs['hvac_mode'] is not None:
+            self._state[0] = self._mode_to_ac_byte(kwargs['hvac_mode'])
+        self._state[2] = int(temp)
         state = int.from_bytes(self._state, 'big')
         self.gateway.send(self.device, {self._attr: state})
 
@@ -195,7 +291,12 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
         """ set fan mode """
         if not self._state:
             return
-        self._state[1] = AC_STATE_FAN[fan_mode]
+        fan_map = (
+            AC_STATE_FAN2 if 'aqara.airrtc' in self._model else AC_STATE_FAN
+        )
+        if fan_mode not in fan_map:
+            return
+        self._state[1] = fan_map[fan_mode]
         state = int.from_bytes(self._state, 'big')
         self.gateway.send(self.device, {self._attr: state})
 
@@ -203,7 +304,7 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity):
         """ set hvac mode """
         if not self._state:
             return
-        self._state[0] = AC_STATE_HVAC[hvac_mode]
+        self._state[0] = self._mode_to_ac_byte(hvac_mode)
         state = int.from_bytes(self._state, 'big')
         self.gateway.send(self.device, {self._attr: state})
 
