@@ -11,7 +11,6 @@ from homeassistant.components import persistent_notification
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import PlatformNotReady
-from homeassistant.helpers.device_registry import DeviceRegistry
 from miio import Device, DeviceException
 
 from .const import AIOT_MODELS, SIGMASTAR_MODELS, NO_ALARM_MODE_MODELS, INFRARED_SUPPORTED_MODELS
@@ -2106,19 +2105,6 @@ class Utils:
                 }
 
         return None
-
-    @staticmethod
-    def remove_device(hass: HomeAssistant, did: str):
-        """Remove device by did from Hass"""
-        if not isinstance(did, str):
-            return
-        assert did.startswith('lumi.'), did
-        # lumi.1234567890 => 0x1234567890
-        mac = '0x' + did[5:]
-        registry: DeviceRegistry = hass.data['device_registry']
-        device = registry.async_get_device({('aqara_gateway', mac)}, None)
-        if device:
-            registry.async_remove_device(device.id)
 
     @staticmethod
     def get_feature_suppported(zigbee_model: str) -> Optional[bool]:

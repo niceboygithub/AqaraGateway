@@ -7,7 +7,6 @@ from homeassistant.helpers.debounce import Debouncer
 
 from . import DOMAIN, GatewayGenericDevice
 from .core.gateway import Gateway
-from .core.utils import Utils
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -115,7 +114,7 @@ class GatewayRemote(GatewayGenericDevice, ToggleEntity):
                 did: str = kwargs['device']
                 self.gateway.send(
                     self.device, {'did': 'lumi.0', 'removed_did': did})
-                Utils.remove_device(self.hass, did)
+                self.gateway.remove_device(did)
             elif cmd == 'paring':
                 self._state = True
                 self.gateway.send(
