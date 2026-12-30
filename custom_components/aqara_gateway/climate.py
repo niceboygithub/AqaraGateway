@@ -4,7 +4,7 @@ from typing import Any
 
 from homeassistant.const import ATTR_TEMPERATURE, PRECISION_WHOLE, UnitOfTemperature
 from homeassistant.helpers import device_registry as dr
-from homeassistant.components.climate import ATTR_CURRENT_TEMPERATURE, ATTR_HVAC_ACTION, ClimateEntity
+from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
     HVACAction,
     HVACMode,
@@ -26,6 +26,15 @@ from .core.const import (
     YUBA_STATE_FAN,
     VRF_MODELS
 )
+
+try:
+    from homeassistant.components.climate import ClimateEntityStateAttribute
+except ImportError:  # Older Core without platform enums
+    ATTR_CURRENT_TEMPERATURE = "current_temperature"
+    ATTR_HVAC_ACTION = "hvac_action"
+else:
+    ATTR_CURRENT_TEMPERATURE = ClimateEntityStateAttribute.CURRENT_TEMPERATURE
+    ATTR_HVAC_ACTION = ClimateEntityStateAttribute.HVAC_ACTION
 
 _LOGGER = logging.getLogger(__name__)
 

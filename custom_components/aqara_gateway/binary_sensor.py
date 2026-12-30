@@ -1,7 +1,6 @@
 """Support for Xiaomi Aqara binary sensors."""
 import time
 
-from homeassistant.components.automation import ATTR_LAST_TRIGGERED
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorDeviceClass,
@@ -311,7 +310,7 @@ class GatewayMotionSensor(GatewayBinarySensor):
             return
 
         self._state = True
-        self._attrs[ATTR_LAST_TRIGGERED] = now().isoformat(timespec='seconds')
+        self._attrs["last_triggered"] = now().isoformat(timespec='seconds')
         self._last_on = time_now
 
         # handle available change

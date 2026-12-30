@@ -5,11 +5,6 @@ import logging
 
 import homeassistant.util.color as color_util
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
-    ATTR_COLOR_TEMP_KELVIN,
-    ATTR_HS_COLOR,
-    ATTR_RGB_COLOR,
-    ATTR_XY_COLOR,
     ColorMode,
     LightEntity,
     LightEntityFeature,
@@ -28,6 +23,21 @@ from .core.const import (
     HW_VER,
     LQI
 )
+
+try:
+    from homeassistant.components.light import LightServiceArgument
+except ImportError:  # Older Core without platform enums
+    ATTR_BRIGHTNESS = "brightness"
+    ATTR_COLOR_TEMP_KELVIN = "color_temp_kelvin"
+    ATTR_HS_COLOR = "hs_color"
+    ATTR_RGB_COLOR = "rgb_color"
+    ATTR_XY_COLOR = "xy_color"
+else:
+    ATTR_BRIGHTNESS = LightServiceArgument.BRIGHTNESS
+    ATTR_COLOR_TEMP_KELVIN = LightServiceArgument.COLOR_TEMP_KELVIN
+    ATTR_HS_COLOR = LightServiceArgument.HS_COLOR
+    ATTR_RGB_COLOR = LightServiceArgument.RGB_COLOR
+    ATTR_XY_COLOR = LightServiceArgument.XY_COLOR
 
 _LOGGER = logging.getLogger(__name__)
 

@@ -2,10 +2,6 @@
 from typing import Any
 
 from homeassistant.components.cover import (
-    ATTR_CURRENT_POSITION,
-    ATTR_CURRENT_TILT_POSITION,
-    ATTR_POSITION,
-    ATTR_TILT_POSITION,
     CoverEntity,
     CoverEntityFeature,
 )
@@ -30,6 +26,19 @@ from .core.const import (
     LQI,
     RUN_STATES,
 )
+
+try:
+    from homeassistant.components.cover import CoverEntityStateAttribute, CoverServiceArgument
+except ImportError:  # Older Core without platform enums
+    ATTR_CURRENT_POSITION = "current_position"
+    ATTR_CURRENT_TILT_POSITION = "current_tilt_position"
+    ATTR_POSITION = "position"
+    ATTR_TILT_POSITION = "tilt_position"
+else:
+    ATTR_CURRENT_POSITION = CoverEntityStateAttribute.CURRENT_POSITION
+    ATTR_CURRENT_TILT_POSITION = CoverEntityStateAttribute.CURRENT_TILT_POSITION
+    ATTR_POSITION = CoverServiceArgument.POSITION
+    ATTR_TILT_POSITION = CoverServiceArgument.TILT_POSITION
 
 ATTR_POLARITY = 'polarity'
 ATTR_MOTOR_STROKE = 'motor stroke'

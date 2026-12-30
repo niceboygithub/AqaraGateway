@@ -15,9 +15,10 @@ from . import DOMAIN, GatewayGenericDevice
 from .core.gateway import Gateway
 
 if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12):
-    from homeassistant.components.event import ATTR_PRESS_COUNT
+    # EventEntityStateAttribute.PRESS_COUNT was added after the key was renamed.
+    ATTR_PRESS_COUNT = "press_count"
 else:
-    from homeassistant.components.event import ATTR_MULTI_PRESS_COUNT as ATTR_PRESS_COUNT
+    ATTR_PRESS_COUNT = "multi_press_count"
 
 BUTTON_EVENT_TYPES = [
     ButtonEventType.PRESS_END,

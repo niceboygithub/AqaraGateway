@@ -14,7 +14,6 @@ from datetime import datetime
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.const import CONF_NAME, CONF_PASSWORD, CONF_HOST, MAJOR_VERSION, MINOR_VERSION
-from homeassistant.components.light import ATTR_HS_COLOR, ATTR_RGB_COLOR, ATTR_BRIGHTNESS
 
 from .shell import (
     TelnetShell,
@@ -879,10 +878,10 @@ class Gateway:
                 payload = {}
                 if data.get('type', '') == 'rgb' and data.get('from', '') != 'ha':
                     brightness = int(max(data['data']['blue'], data['data']['green'], data['data']['red']) / 255 * 100)
-                    payload[ATTR_HS_COLOR] = hex(int(
+                    payload["hs_color"] = hex(int(
                         data['data']['blue'] + data['data']['green'] * 256 + data['data']['red'] * 65536))
-                    payload[ATTR_RGB_COLOR] = (data['data']['red'], data['data']['green'], data['data']['blue'])
-                    payload[ATTR_BRIGHTNESS] = brightness
+                    payload["rgb_color"] = (data['data']['red'], data['data']['green'], data['data']['blue'])
+                    payload["brightness"] = brightness
                     for handler in self.updates[self._gateway_did]:
                         handler(payload)
                 elif data.get('from', '') != 'ha':
@@ -1063,8 +1062,8 @@ class Gateway:
                 payload = json.dumps(payload, separators=(',', ':')).encode()
                 self._mqttc.publish('zigbee/recv', payload)
             elif device['type'] == 'gateway':
-                if ATTR_HS_COLOR in data:
-                    hs_color = data.get(ATTR_HS_COLOR, 0)
+                if "hs_color" in data:
+                    hs_color = data.get("hs_color", 0)
                     brightness = (hs_color >> 24) & 0xFF
                     payload = {
                         'cmd': 'control',
