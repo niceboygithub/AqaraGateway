@@ -4,7 +4,11 @@ from typing import Any
 
 from homeassistant.const import ATTR_TEMPERATURE, PRECISION_WHOLE, UnitOfTemperature
 from homeassistant.helpers import device_registry as dr
-from homeassistant.components.climate import ATTR_CURRENT_TEMPERATURE, ATTR_HVAC_ACTION, ClimateEntity
+from homeassistant.components.climate import (
+    ATTR_CURRENT_TEMPERATURE,
+    ATTR_HVAC_ACTION,
+    ClimateEntity,
+)
 from homeassistant.components.climate.const import (
     HVACAction,
     HVACMode,
@@ -13,6 +17,16 @@ from homeassistant.components.climate.const import (
     SWING_ON
 )
 from homeassistant.helpers.restore_state import RestoreEntity
+
+try:
+    from homeassistant.components.climate import RestoreClimate
+except ImportError:  # pragma: no cover - fallback for older HA versions
+    class RestoreClimate(ClimateEntity, RestoreEntity):
+        """Fallback RestoreClimate for older Home Assistant versions."""
+
+        async def async_get_last_climate_data(self, *, validate_range: bool = False):
+            """Return no native climate data on older Home Assistant versions."""
+            return None
 
 from . import DOMAIN, GatewayGenericDevice
 from .core.gateway import Gateway
@@ -71,7 +85,7 @@ _THERMOSTAT_S2_MODELS = {
 # =============================================================================
 # Original generic climate (ac_state byte-packing)
 # =============================================================================
-class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity, RestoreEntity):
+class AqaraGenericClimate(GatewayGenericDevice, RestoreClimate):
     # pylint: disable=too-many-instance-attributes
     """Initialize the AqaraGenericClimate."""
 
@@ -101,23 +115,31 @@ class AqaraGenericClimate(GatewayGenericDevice, ClimateEntity, RestoreEntity):
     async def async_added_to_hass(self):
         """Restore last known climate state and ac_state bytes across restarts."""
         await RestoreEntity.async_added_to_hass(self)
-        if self._state is None and (last_state := await self.async_get_last_state()):
-            attrs = last_state.attributes or {}
-            raw_ac_state = attrs.get("ac_state")
-            if isinstance(raw_ac_state, int) and raw_ac_state > 0:
-                self._state = bytearray(raw_ac_state.to_bytes(4, 'big'))
-                if (self._state[0] & 0x0F) == 0x02:
-                    self._heat_mode_byte = 0x12
-                    self._off_mode_byte = 0x02
-            if last_state.state in self.hvac_modes:
-                self._hvac_mode = last_state.state
-                self._is_on = 0 if last_state.state == HVACMode.OFF else 1
-            if (curr := attrs.get(ATTR_CURRENT_TEMPERATURE)) is not None:
-                self._current_temp = curr
-            if (targ := attrs.get(ATTR_TEMPERATURE)) is not None:
-                self._target_temp = targ
-            if (fan := attrs.get("fan_mode")) in FAN_MODES:
-                self._fan_mode = fan
+        if self._state is None:
+            if (last_state := await self.async_get_last_state()) is not None:
+                attrs = last_state.attributes or {}
+                raw_ac_state = attrs.get("ac_state")
+                if isinstance(raw_ac_state, int) and raw_ac_state > 0:
+                    self._state = bytearray(raw_ac_state.to_bytes(4, 'big'))
+                    if (self._state[0] & 0x0F) == 0x02:
+                        self._heat_mode_byte = 0x12
+                        self._off_mode_byte = 0x02
+                if last_state.state in self.hvac_modes:
+                    self._hvac_mode = last_state.state
+                    self._is_on = 0 if last_state.state == HVACMode.OFF else 1
+                if (fan := attrs.get("fan_mode")) in FAN_MODES:
+                    self._fan_mode = fan
+            if (last_climate_data := await self.async_get_last_climate_data()) is not None:
+                if last_climate_data.native_current_temperature is not None:
+                    self._current_temp = last_climate_data.native_current_temperature
+                if last_climate_data.native_target_temperature is not None:
+                    self._target_temp = last_climate_data.native_target_temperature
+            if (
+                self._target_temp is None
+                and self._state is not None
+                and 0 < self._state[2] < 255
+            ):
+                self._target_temp = self._state[2]
         await GatewayGenericDevice.async_added_to_hass(self)
 
     async def async_will_remove_from_hass(self):

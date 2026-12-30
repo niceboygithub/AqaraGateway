@@ -77,6 +77,17 @@ class _DummyRestoreEntity:
         return self._last_state
 
 
+class _DummyClimateEntity:
+    pass
+
+
+class _DummyRestoreClimate(_DummyClimateEntity, _DummyRestoreEntity):
+    _last_climate_data = None
+
+    async def async_get_last_climate_data(self, *, validate_range: bool = False):
+        return self._last_climate_data
+
+
 class _DummyGateway:
     def __init__(self):
         self.sent = []
@@ -109,8 +120,9 @@ def _load_generic_climate():
         "HVACAction": _HVACAction,
         "ClimateEntityFeature": _ClimateEntityFeature,
         "GatewayGenericDevice": _DummyBase,
-        "ClimateEntity": type("_DummyClimateEntity", (), {}),
+        "ClimateEntity": _DummyClimateEntity,
         "RestoreEntity": _DummyRestoreEntity,
+        "RestoreClimate": _DummyRestoreClimate,
         "HVAC_MODES": [_HVACMode.HEAT, _HVACMode.COOL, _HVACMode.OFF],
         "FAN_MODES": ["low", "medium", "high", "auto"],
         "AC_STATE_HVAC": {
@@ -252,23 +264,27 @@ class AqaraGenericClimateTests(unittest.TestCase):
         self.assertTrue(ent.supported_features & _ClimateEntityFeature.TURN_OFF)
 
     def test_restore_state_and_immediate_control_after_restart(self):
-        """Restores ac_state/hw49 nibble and accepts commands before first report."""
+        """Restores ac_state/hw49 nibble and native temps via RestoreClimate."""
         gw, ent = self._make("lumi.airrtc.tcpecn02")
         ent._last_state = SimpleNamespace(
             state=_HVACMode.HEAT,
             attributes={
                 "ac_state": 0x12301E57,
-                "current_temperature": 21,
-                "temperature": 30,
+                "current_temperature": 70,  # e.g. display value converted to °F
+                "temperature": 86,
                 "fan_mode": "auto",
             },
+        )
+        ent._last_climate_data = SimpleNamespace(
+            native_current_temperature=21.0,
+            native_target_temperature=30.0,
         )
         asyncio.run(ent.async_added_to_hass())
         self.assertTrue(ent.restore_added)
         self.assertTrue(ent.added)
         self.assertEqual(ent.hvac_mode, _HVACMode.HEAT)
-        self.assertEqual(ent.native_current_temperature, 21)
-        self.assertEqual(ent.native_target_temperature, 30)
+        self.assertEqual(ent.native_current_temperature, 21.0)
+        self.assertEqual(ent.native_target_temperature, 30.0)
         self.assertEqual(ent.extra_state_attributes["ac_state"], 0x12301E57)
 
         ent.set_hvac_mode(_HVACMode.OFF)
@@ -278,6 +294,23 @@ class AqaraGenericClimateTests(unittest.TestCase):
         asyncio.run(ent.async_will_remove_from_hass())
         self.assertTrue(ent.restore_removed)
         self.assertTrue(ent.removed)
+
+    def test_restore_does_not_misread_fahrenheit_attributes_without_climate_data(self):
+        """Without RestoreClimate data, never copy converted display attrs as °C."""
+        _, ent = self._make("lumi.airrtc.tcpecn02")
+        ent._last_state = SimpleNamespace(
+            state=_HVACMode.HEAT,
+            attributes={
+                "ac_state": 0x12301E57,  # byte 2 = 30 °C
+                "current_temperature": 70,
+                "temperature": 86,
+                "fan_mode": "auto",
+            },
+        )
+        ent._last_climate_data = None
+        asyncio.run(ent.async_added_to_hass())
+        self.assertIsNone(ent.native_current_temperature)
+        self.assertEqual(ent.native_target_temperature, 30)
 
     def test_cold_start_commands_not_silently_dropped(self):
         """Even without any prior report or restored state, commands still send."""
