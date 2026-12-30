@@ -65,11 +65,7 @@ class AqaraGatewayAlarm(GatewayGenericDevice, AlarmControlPanelEntity):
     def __init__(self, gateway: Gateway, device: dict, attr: str):
         """Initialize the Alarm Panel without blocking I/O."""
         self._device_name = Utils.get_device_name(device['model']).lower()
-        self._password = (
-            gateway.options.get(CONF_PASSWORD, '')
-            if hasattr(gateway, 'options') and isinstance(gateway.options, dict)
-            else ''
-        )
+        self._password = gateway.options.get(CONF_PASSWORD, '')
         self._available = True
         self._lock = asyncio.Lock()
         device['domain'] = 'alarm_control_panel'

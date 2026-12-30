@@ -6,7 +6,7 @@ from datetime import timedelta
 import logging
 from pathlib import Path
 import re
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Optional
 import unittest
 
@@ -149,8 +149,11 @@ class AqaraGatewayAlarmTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         _FakeShell.instances.clear()
 
-    def _make(self, props=None, fail=False):
-        gw = SimpleNamespace(host="192.0.2.10", options={"password": ""})
+    def _make(self, props=None, fail=False, options=None):
+        gw = SimpleNamespace(
+            host="192.0.2.10",
+            options=MappingProxyType({"password": ""}) if options is None else options,
+        )
         dev = {"model": "lumi.gateway.iragl8", "mac": "00:11:22:33:44:55", "did": "lumi.0"}
         ent = AqaraGatewayAlarm(gw, dev, "alarm")
 
@@ -180,6 +183,12 @@ class AqaraGatewayAlarmTests(unittest.IsolatedAsyncioTestCase):
         ent = self._make()
         self.assertEqual(len(_FakeShell.instances), 0)
         self.assertEqual(ent.entity_id, "alarm_control_panel.001122334455_alarm")
+
+    async def test_password_retained_from_mapping_proxy_options(self):
+        ent = self._make(options=MappingProxyType({"password": "fixture"}))
+        self.assertEqual(ent._password, "fixture")
+        await ent.async_update()
+        self.assertEqual(_FakeShell.instances[-1].password, "fixture")
 
     async def test_poll_states_and_close_shell(self):
         cases = [
