@@ -1,6 +1,7 @@
 """Unit tests for RestoreEntity support in sensor.py and binary_sensor.py."""
 
 import ast
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -42,16 +43,34 @@ class _DummyRestoreEntity:
         return self._last_state
 
 
-def _load_sensor_class():
+class _DummyRestoreSensor(_DummyRestoreEntity):
+    _last_sensor_data = None
+
+    async def async_get_last_sensor_data(self):
+        return self._last_sensor_data
+
+
+def _parse_datetime(value: str):
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _load_sensor_classes():
     module = ast.parse(SENSOR_SOURCE.read_text(encoding="utf-8"))
-    cls = next(
+    nodes = [
         n for n in module.body
-        if isinstance(n, ast.ClassDef) and n.name == "GatewaySensor"
-    )
+        if isinstance(n, ast.ClassDef)
+        and n.name in ("GatewaySensor", "GatewayLastSeenSensor")
+    ]
     ns = {
         "GatewayGenericDevice": _DummyGenericBase,
-        "SensorEntity": type("SensorEntity", (), {}),
+        "RestoreSensor": _DummyRestoreSensor,
         "RestoreEntity": _DummyRestoreEntity,
+        "EntityCategory": SimpleNamespace(DIAGNOSTIC="diagnostic"),
+        "now": lambda: datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        "parse_datetime": _parse_datetime,
         "UNITS": {"battery": "%", "power": "W", "consumption": "kWh", "temperature": "°C"},
         "ICONS": {},
         "ATTR_BATTERY_LEVEL": "battery_level",
@@ -67,8 +86,8 @@ def _load_sensor_class():
         "STATE_UNKNOWN": "unknown",
         "STATE_UNAVAILABLE": "unavailable",
     }
-    exec(compile(ast.Module(body=[cls], type_ignores=[]), str(SENSOR_SOURCE), "exec"), ns)
-    return ns["GatewaySensor"]
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SENSOR_SOURCE), "exec"), ns)
+    return ns["GatewaySensor"], ns["GatewayLastSeenSensor"]
 
 
 def _load_binary_classes():
@@ -111,37 +130,75 @@ def _load_binary_classes():
     return ns["GatewayBinarySensor"], ns["GatewaWaterLeakSensor"]
 
 
-GatewaySensor = _load_sensor_class()
+GatewaySensor, GatewayLastSeenSensor = _load_sensor_classes()
 GatewayBinarySensor, GatewaWaterLeakSensor = _load_binary_classes()
 
 
 class RestoreSensorTests(unittest.IsolatedAsyncioTestCase):
-    async def test_battery_and_consumption_restore_numeric(self):
-        ent = GatewaySensor(object(), {"type": "zigbee"}, "battery")
-        ent._last_state = SimpleNamespace(state="67", attributes={})
+    async def test_numeric_sensors_restore_native_value_and_unit(self):
+        ent = GatewaySensor(object(), {"type": "ble"}, "temperature")
+        # Saved display state might be in °F, while native sensor data is in °C.
+        ent._last_state = SimpleNamespace(
+            state="70.7",
+            attributes={"battery_level": 88, "lqi": 140},
+        )
+        ent._last_sensor_data = SimpleNamespace(
+            native_value=21.5,
+            native_unit_of_measurement="°C",
+        )
         await ent.async_added_to_hass()
-        self.assertEqual(ent.state, 67)
-        self.assertIsInstance(ent.state, int)
+        self.assertAlmostEqual(ent.native_value, 21.5)
+        self.assertEqual(ent.native_unit_of_measurement, "°C")
+        self.assertEqual(ent.extra_state_attributes["battery_level"], 88)
+        self.assertEqual(ent.extra_state_attributes["lqi"], 140)
         self.assertTrue(ent.added_super_called)
         self.assertTrue(ent.restore_registered)
 
+        # Restored unit is preserved until a live update overrides it.
         ent2 = GatewaySensor(object(), {"type": "zigbee"}, "consumption")
-        ent2._last_state = SimpleNamespace(state="209.98", attributes={})
+        ent2._last_sensor_data = SimpleNamespace(
+            native_value=209980.0,
+            native_unit_of_measurement="Wh",
+        )
         await ent2.async_added_to_hass()
-        self.assertAlmostEqual(ent2.state, 209.98)
+        self.assertAlmostEqual(ent2.native_value, 209980.0)
+        self.assertEqual(ent2.native_unit_of_measurement, "Wh")
 
-    async def test_sensor_ignores_unknown_and_prefers_live_init(self):
-        ent = GatewaySensor(object(), {"type": "zigbee"}, "battery")
-        ent._last_state = SimpleNamespace(state="unknown", attributes={})
+        ent2.update({"consumption": 210.5})
+        self.assertAlmostEqual(ent2.native_value, 210.5)
+        self.assertEqual(ent2.native_unit_of_measurement, "kWh")
+
+    async def test_numeric_sensor_skips_display_state_without_native_data(self):
+        ent = GatewaySensor(object(), {"type": "zigbee"}, "temperature")
+        ent._last_state = SimpleNamespace(state="70.7", attributes={})
+        ent._last_sensor_data = None
         await ent.async_added_to_hass()
-        self.assertIsNone(ent.state)
+        self.assertIsNone(ent.native_value)
+        self.assertEqual(ent.native_unit_of_measurement, "°C")
 
         ent_live = GatewaySensor(
             object(), {"type": "zigbee", "init": {"battery": 95}}, "battery"
         )
-        ent_live._last_state = SimpleNamespace(state="67", attributes={})
+        ent_live._last_sensor_data = SimpleNamespace(
+            native_value=67,
+            native_unit_of_measurement="%",
+        )
         await ent_live.async_added_to_hass()
-        self.assertEqual(ent_live.state, 95)
+        self.assertEqual(ent_live.native_value, 95)
+
+    async def test_last_seen_uses_datetime_native_value(self):
+        ent = GatewayLastSeenSensor(object(), {"type": "zigbee"}, "last_seen")
+        ent._last_state = SimpleNamespace(
+            state="2026-01-01T10:30:00+00:00", attributes={}
+        )
+        await ent.async_added_to_hass()
+        self.assertIsInstance(ent.native_value, datetime)
+        self.assertEqual(
+            ent.native_value, datetime(2026, 1, 1, 10, 30, 0, tzinfo=timezone.utc)
+        )
+
+        ent.update({})
+        self.assertIsInstance(ent.native_value, datetime)
 
     async def test_water_leak_restores_state_and_attributes(self):
         ent = GatewaWaterLeakSensor(object(), {"type": "zigbee"}, "moisture")

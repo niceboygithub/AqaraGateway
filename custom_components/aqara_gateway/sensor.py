@@ -1,7 +1,7 @@
 """Support for Xiaomi Aqara sensors."""
 from datetime import timedelta
 
-from homeassistant.util.dt import now, utc_from_timestamp
+from homeassistant.util.dt import now, parse_datetime, utc_from_timestamp
 from homeassistant.const import (
     ATTR_BATTERY_LEVEL,
     ATTR_VOLTAGE,
@@ -10,7 +10,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import RestoreSensor
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import DOMAIN, GatewayGenericDevice
@@ -107,7 +107,7 @@ async def async_unload_entry(hass, entry):
     return True
 
 
-class GatewaySensor(GatewayGenericDevice, SensorEntity, RestoreEntity):
+class GatewaySensor(GatewayGenericDevice, RestoreSensor):
     """ Xiaomi/Aqara Sensors """
 
     def __init__(
@@ -118,6 +118,7 @@ class GatewaySensor(GatewayGenericDevice, SensorEntity, RestoreEntity):
     ):
         """Initialize the Xiaomi/Aqara Sensors."""
         self._state = False
+        self._restored_unit = None
         self.is_metric = False
         self.with_attr = bool(device['type'] not in (
             'gateway', 'zigbee')) and bool(attr not in (
@@ -137,30 +138,35 @@ class GatewaySensor(GatewayGenericDevice, SensorEntity, RestoreEntity):
         device["domain"] = "sensor"
         super().__init__(gateway, device, attr)
 
-    @staticmethod
-    def _parse_restored_value(raw_state: str, is_numeric: bool):
-        """Convert restored string state to int/float when numeric."""
-        if not is_numeric:
-            return raw_state
-        try:
-            num = float(raw_state)
-        except (TypeError, ValueError):
-            return None
-        return int(num) if num.is_integer() and "." not in raw_state else num
-
     async def async_added_to_hass(self):
         """Restore last known sensor state across HA restarts."""
         await RestoreEntity.async_added_to_hass(self)
-        if (
-            self._state is None
-            and (last_state := await self.async_get_last_state()) is not None
-            and last_state.state not in (None, '', STATE_UNKNOWN, STATE_UNAVAILABLE)
-        ):
+        if self._state is None:
             is_numeric = self._attr in UNITS or self._attr == 'consumption'
-            restored = self._parse_restored_value(last_state.state, is_numeric)
-            if restored is not None:
-                self._state = restored
-            if self.with_attr and last_state.attributes:
+            last_sensor_data = await self.async_get_last_sensor_data()
+            if (
+                last_sensor_data is not None
+                and last_sensor_data.native_value is not None
+            ):
+                self._state = last_sensor_data.native_value
+                if last_sensor_data.native_unit_of_measurement is not None:
+                    self._restored_unit = last_sensor_data.native_unit_of_measurement
+
+            last_state = await self.async_get_last_state()
+            if (
+                self._state is None
+                and not is_numeric
+                and last_state is not None
+                and last_state.state not in (None, '', STATE_UNKNOWN, STATE_UNAVAILABLE)
+            ):
+                if self.device_class == 'timestamp':
+                    parsed = parse_datetime(last_state.state)
+                    if parsed is not None and parsed.tzinfo is not None:
+                        self._state = parsed
+                else:
+                    self._state = last_state.state
+
+            if self.with_attr and last_state is not None and last_state.attributes:
                 self._battery = last_state.attributes.get(ATTR_BATTERY_LEVEL, self._battery)
                 self._lqi = last_state.attributes.get(ATTR_LQI, self._lqi)
                 self._voltage = last_state.attributes.get(ATTR_VOLTAGE, self._voltage)
@@ -175,8 +181,8 @@ class GatewaySensor(GatewayGenericDevice, SensorEntity, RestoreEntity):
         await super().async_will_remove_from_hass()
 
     @property
-    def state(self):
-        """return state."""
+    def native_value(self):
+        """Return native sensor value."""
         return self._state
 
     @property
@@ -187,8 +193,10 @@ class GatewaySensor(GatewayGenericDevice, SensorEntity, RestoreEntity):
         return self._attr
 
     @property
-    def unit_of_measurement(self):
-        """return unit."""
+    def native_unit_of_measurement(self):
+        """Return native unit of measurement."""
+        if self._restored_unit is not None:
+            return self._restored_unit
         return UNITS.get(self._attr)
 
     @property
@@ -230,8 +238,10 @@ class GatewaySensor(GatewayGenericDevice, SensorEntity, RestoreEntity):
                         value, (int, float)) else None
             if self._attr == POWER and LOAD_POWER in data:
                 self._state = data[LOAD_POWER]
+                self._restored_unit = None
             if self._attr == key:
                 self._state = data[key]
+                self._restored_unit = None
         self.async_write_ha_state()
 
 
@@ -263,7 +273,7 @@ class GatewayLastSeenSensor(GatewaySensor):
 
     def update(self, data: dict = None):
         """update last seen timestamp."""
-        self._state = now().isoformat(timespec='seconds')
+        self._state = now()
         self.async_write_ha_state()
 
 
@@ -273,6 +283,7 @@ class GatewayGasSensor(GatewaySensor):
         """update sensor."""
         if 'gas' in data:
             self._state = data['gas']
+            self._restored_unit = None
         self.async_write_ha_state()
 
 
@@ -308,8 +319,7 @@ class GatewayStats(GatewaySensor):
         """update gateway stats."""
         # empty data - update state to available time
         if not data:
-            self._state = now().isoformat(timespec='seconds') \
-                if self.gateway.available else None
+            self._state = now() if self.gateway.available else None
         else:
             self._attrs.update(data)
 
@@ -390,11 +400,11 @@ class ZigbeeStats(GatewaySensor):
             except:
                 pass
 
-            self._state = now().isoformat(timespec='seconds')
+            self._state = now()
 
         elif 'parent' in data:
             ago = timedelta(seconds=data.pop('ago'))
-            self._state = (now() - ago).isoformat(timespec='seconds')
+            self._state = now() - ago
             self._attrs.update(data)
 
         elif data.get('deviceState') == 17:
