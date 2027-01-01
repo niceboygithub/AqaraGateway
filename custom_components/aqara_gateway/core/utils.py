@@ -471,7 +471,7 @@ DEVICES = [{
     'lumi.remote.b186acn02': ["Aqara", "Single Wall Button D1", "WXKG06LM"],
     'lumi.remote.b186acn03': ["Aqara", "Single Wall Button T1", "WXKG05LM"],
     'params': [
-        ['13.1.85', None, 'button', None],
+        ['13.1.85', None, 'button', 'event'],
         [None, None, 'switch', 'binary_sensor'],
         ['8.0.2001', 'battery', 'battery', 'sensor'],
     ]
@@ -1465,9 +1465,9 @@ DEVICES_AIOT = [{
     'lumi.remote.acn009': ["Aqara", "Double Wall Button H1M", "WXKG22LM"],
     'params': [
         ['4.13.85', None, 'mode', None],
-        ['13.1.85', None, 'button_1', None],
-        ['13.2.85', None, 'button_2', None],
-        ['13.5.85', None, 'button_both', None],
+        ['13.1.85', None, 'button_1', 'event'],
+        ['13.2.85', None, 'button_2', 'event'],
+        ['13.5.85', None, 'button_both', 'event'],
         ['13.7.85', None, 'button_both', None],
         [None, None, 'switch', 'binary_sensor'],
         ['8.0.2001', 'battery', 'battery', 'sensor'],
