@@ -12,10 +12,13 @@ except:
     from homeassistant.config import DATA_CUSTOMIZE
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util.dt import now
 from homeassistant.const import (
     ATTR_BATTERY_LEVEL,
-    ATTR_VOLTAGE
+    ATTR_VOLTAGE,
+    STATE_OFF,
+    STATE_ON,
 )
 
 from . import DOMAIN, GatewayGenericDevice
@@ -99,7 +102,18 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     aqara_gateway.add_setup('binary_sensor', setup)
 
 
-class GatewayBinarySensor(GatewayGenericDevice, BinarySensorEntity):
+_RESTORABLE_BINARY_ATTRS = frozenset({
+    'moisture',
+    'water_leak',
+    'contact',
+    'smoke',
+    'gas',
+    'door_state',
+    'latch_state',
+})
+
+
+class GatewayBinarySensor(GatewayGenericDevice, BinarySensorEntity, RestoreEntity):
     """Representation of a Xiaomi/Aqara Binary Sensor."""
     _state = False
     _battery = None
@@ -114,6 +128,31 @@ class GatewayBinarySensor(GatewayGenericDevice, BinarySensorEntity):
         """Initialize the GatewayButton."""
         device["domain"] = "binary_sensor"
         super().__init__(gateway, device, atrr)
+
+    async def async_added_to_hass(self):
+        """Restore last state for persistent binary sensors across HA restarts."""
+        if self._attr in _RESTORABLE_BINARY_ATTRS:
+            await RestoreEntity.async_added_to_hass(self)
+            if (
+                self._state is None
+                and (last_state := await self.async_get_last_state()) is not None
+                and last_state.state in (STATE_ON, STATE_OFF)
+            ):
+                self._state = last_state.state == STATE_ON
+                if last_state.attributes:
+                    self._battery = last_state.attributes.get(ATTR_BATTERY_LEVEL, self._battery)
+                    self._chip_temperature = last_state.attributes.get(
+                        ATTR_CHIP_TEMPERATURE, self._chip_temperature
+                    )
+                    self._lqi = last_state.attributes.get(ATTR_LQI, self._lqi)
+                    self._voltage = last_state.attributes.get(ATTR_VOLTAGE, self._voltage)
+        await super().async_added_to_hass()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister from RestoreEntity and gateway updates."""
+        if self._attr in _RESTORABLE_BINARY_ATTRS:
+            await RestoreEntity.async_will_remove_from_hass(self)
+        await super().async_will_remove_from_hass()
 
     @property
     def should_poll(self):
@@ -474,7 +513,6 @@ class GatewaWaterLeakSensor(GatewayBinarySensor, BinarySensorEntity):
                     self._state = bool(value)
                 else:
                     self._state = not value
-                self._should_poll = True
 
         self.schedule_update_ha_state()
 
