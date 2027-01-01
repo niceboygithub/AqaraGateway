@@ -13,6 +13,7 @@ from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.const import CONF_NAME, CONF_PASSWORD, CONF_HOST, MAJOR_VERSION, MINOR_VERSION
 from homeassistant.components.light import ATTR_HS_COLOR, ATTR_RGB_COLOR, ATTR_BRIGHTNESS
 
@@ -123,6 +124,39 @@ class Gateway:
         """ get device """
         return self.devices[list(self.devices)[0]]
 #        return self.devices['lumi.0']
+
+    def registry_device(self, mac):
+        """Look up a device belonging to this gateway's config entry."""
+        registry = dr.async_get(self.hass)
+        identifier = (DOMAIN, mac)
+        if hasattr(registry, "async_get_device_by_identifier"):
+            return registry.async_get_device_by_identifier(
+                identifier, config_entry_id=self._config_entry.entry_id
+            )
+        return registry.async_get_device(identifiers={identifier})
+
+    def gateway_link(self):
+        """Resolve the gateway even when a child entity is added first."""
+        mac = self.device["mac"]
+        registry = dr.async_get(self.hass)
+        if not hasattr(registry, "async_get_device_by_identifier"):
+            return {"via_device": (DOMAIN, mac)}
+        parent = self.registry_device(mac)
+        if parent is None:
+            parent = registry.async_get_or_create(
+                config_entry_id=self._config_entry.entry_id,
+                identifiers={(DOMAIN, mac)},
+                name=self.device.get("device_name"),
+            )
+        return {"via_device_id": parent.id}
+
+    def remove_device(self, did):
+        """Remove the reported Zigbee device only from this gateway."""
+        if not isinstance(did, str) or not did.startswith("lumi.") or not did[5:]:
+            return
+        device = self.registry_device("0x" + did[5:])
+        if device is not None:
+            dr.async_get(self.hass).async_remove_device(device.id)
 
     def add_update(self, did: str, handler):
         """Add handler to device update event."""
@@ -770,7 +804,7 @@ class Gateway:
 
     def _process_devices_info(self, prop, value):
         if prop == 'removed_did' and value:
-            Utils.remove_device(self.hass, value)
+            self.remove_device(value)
             if isinstance(value, dict) and value['did'] in self.devices:
                 self.devices.pop(value['did'], None)
             if isinstance(value, str) and value in self.devices:

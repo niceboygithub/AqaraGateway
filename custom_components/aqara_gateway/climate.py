@@ -537,9 +537,7 @@ class AqaraVRFClimate(GatewayGenericDevice, ClimateEntity):
                     dev_info['serial_number'] = str(data['sn_code'])
                 if dev_info:
                     registry = dr.async_get(self.hass)
-                    device_entry = registry.async_get_device(
-                        identifiers={(DOMAIN, self.device['mac'])}
-                    )
+                    device_entry = self.gateway.registry_device(self.device['mac'])
                     if device_entry:
                         registry.async_update_device(
                             device_entry.id, **dev_info

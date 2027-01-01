@@ -270,7 +270,7 @@ class GatewayGenericDevice(Entity):
                 'model': device.get('device_model', ""),
                 'name': device.get('device_name', ""),
                 'sw_version': str(model_version) if model_version is not None else None,
-                'via_device': (DOMAIN, self.gateway.device['mac'])
+                **self.gateway.gateway_link()
             }
         # ble and mesh
         return {
@@ -279,7 +279,7 @@ class GatewayGenericDevice(Entity):
             'manufacturer': device.get('device_manufacturer'),
             'model': device['device_model'],
             'name': device['device_name'],
-            'via_device': (DOMAIN, self.gateway.device['mac'])
+            **self.gateway.gateway_link()
         }
 
     def update(self, data: dict):

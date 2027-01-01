@@ -23,7 +23,7 @@ class ZigbeeDeviceInfoTests(unittest.TestCase):
         exec(compile(entity_module, str(SOURCE), "exec"), namespace)
         entity_type = namespace["GatewayGenericDevice"]
 
-        gateway = SimpleNamespace(device={"mac": "gateway"})
+        gateway = SimpleNamespace(gateway_link=lambda: {"via_device_id": "gateway"})
         device = {"type": "zigbee", "mac": "child", "device_name": "Test switch"}
         for fields, expected in (
             ({"model_ver": 17}, "17"),
@@ -35,3 +35,4 @@ class ZigbeeDeviceInfoTests(unittest.TestCase):
             with self.subTest(fields=fields):
                 entity = entity_type(gateway, {**device, **fields}, "switch")
                 self.assertEqual(entity.device_info["sw_version"], expected)
+                self.assertEqual(entity.device_info["via_device_id"], "gateway")
