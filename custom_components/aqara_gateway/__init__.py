@@ -204,12 +204,14 @@ class GatewayGenericDevice(Entity):
         self._name = (self.device['device_name'] + ' ' +
                         self._attr.replace('_', ' ').title())
 
-        domain = self.device.get("domain", DOMAIN)
-        self.entity_id = f"{DOMAIN}.{self._unique_id}"
+    @property
+    def suggested_object_id(self) -> str:
+        """Keep the original object ID and let HA supply the platform domain."""
+        return self._unique_id
 
     def debug(self, message: str):
         """ debug function """
-        self.gateway.debug(f"{self.entity_id} | {message}")
+        self.gateway.debug(f"{self.entity_id or self._unique_id} | {message}")
 
     async def async_added_to_hass(self):
         """ added to hass """
