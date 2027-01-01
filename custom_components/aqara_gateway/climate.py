@@ -445,7 +445,7 @@ class AqaraVRFClimate(GatewayGenericDevice, ClimateEntity):
         temp = kwargs[ATTR_TEMPERATURE]
         target_key = f"target_temperature_{self.index}"
         self.gateway.send(self.device, {target_key: int(temp * 100)})
-        self._attr_target_temperature = temp
+        self._attr_native_target_temperature = temp
         if self.hass:
             self.async_write_ha_state()
 
@@ -498,13 +498,13 @@ class AqaraVRFClimate(GatewayGenericDevice, ClimateEntity):
             if keys['cur'] in data:
                 val = data[keys['cur']]
                 if val > 0:
-                    self._attr_current_temperature = (
+                    self._attr_native_current_temperature = (
                         val / 100 if val > 500 else val)
 
             if keys['tar'] in data:
                 val = data[keys['tar']]
                 if val > 0:
-                    self._attr_target_temperature = (
+                    self._attr_native_target_temperature = (
                         val / 100 if val > 500 else val)
 
             if keys['pwr'] in data:
@@ -685,8 +685,8 @@ class AqaraTowelWarmer(GatewayGenericDevice, ClimateEntity, RestoreEntity):
                 self._attr_hvac_mode = HVACMode(last_state.state)
             if ATTR_HVAC_ACTION in last_state.attributes:
                 self._attr_hvac_action = HVACAction(last_state.attributes[ATTR_HVAC_ACTION])
-            self._attr_current_temperature = last_state.attributes.get(ATTR_CURRENT_TEMPERATURE)
-            self._attr_target_temperature = last_state.attributes.get(ATTR_TEMPERATURE)
+            self._attr_native_current_temperature = last_state.attributes.get(ATTR_CURRENT_TEMPERATURE)
+            self._attr_native_target_temperature = last_state.attributes.get(ATTR_TEMPERATURE)
 
         await super().async_added_to_hass()
 
@@ -703,9 +703,9 @@ class AqaraTowelWarmer(GatewayGenericDevice, ClimateEntity, RestoreEntity):
 
     def update(self, data: dict):
         if 'current_temperature' in data:
-            self._attr_current_temperature = data['current_temperature']
+            self._attr_native_current_temperature = data['current_temperature']
         if 'target_temperature' in data:
-            self._attr_target_temperature = data['target_temperature']
+            self._attr_native_target_temperature = data['target_temperature']
         if 'power' in data:
             if data['power'] == 1:
                 self._attr_hvac_mode = HVACMode.HEAT
